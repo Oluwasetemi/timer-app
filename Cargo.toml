@@ -10,7 +10,7 @@ license = "MIT"
 repository = "https://github.com/Oluwasetemi/timer-app"
 
 [workspace.dependencies]
-gpui-kit = "0.13"
+gpui-kit = "1.0"
 anyhow = "1"
 async-channel = "2"
 dirs = "6"

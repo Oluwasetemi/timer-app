@@ -1,7 +1,7 @@
 # Timer App: agent instructions
 
-A native presentation timer in Rust and GPUI, through `gpui-kit` 0.13 (`gpui-pre` and
-`gpui-component` underneath, Lucide icons from `assets::AllAssets`).
+A native presentation timer in Rust and GPUI, through `gpui-kit` 1.0 (official `gpui` 0.3
+and `gpui-component` underneath, Lucide icons from `assets::AllAssets`).
 
 ## Layout
 
