@@ -46,14 +46,30 @@ jobs:
         run: cargo build --release --locked -p timer-desktop
       - name: Package
         run: cargo packager --release -p timer-desktop --formats ${{ matrix.formats }}
+      # The packager names macOS files after the product and Windows files after the crate, so
+      # give every installer one pattern: timer-app-<version>-<platform>.
+      - name: Name the installers
+        env:
+          PLATFORM: ${{ matrix.name }}
+        run: |
+          version=$(cargo pkgid -p timer-desktop | sed 's/.*[#@]//')
+          [ -n "$version" ] || { echo "No version for timer-desktop"; exit 1; }
+          mkdir installers
+          for file in dist/*.dmg dist/*.exe dist/*.msi; do
+            [ -e "$file" ] || continue
+            case "$file" in
+              *.dmg) suffix=.dmg ;;
+              *.exe) suffix=-setup.exe ;;
+              *.msi) suffix=.msi ;;
+            esac
+            cp "$file" "installers/timer-app-$version-$PLATFORM$suffix"
+          done
+          ls installers
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: timer-app-${{ matrix.name }}
           if-no-files-found: error
-          path: |
-            dist/*.dmg
-            dist/*.exe
-            dist/*.msi
+          path: installers/*
 
   release:
     if: startsWith(github.ref, 'refs/tags/')
