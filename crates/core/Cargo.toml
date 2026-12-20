@@ -1,0 +1,16 @@
+[package]
+name = "timer-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Time slots, agendas, chapters, saved data and the Wi-Fi remote. No UI."
+
+[dependencies]
+anyhow.workspace = true
+async-channel.workspace = true
+dirs.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true

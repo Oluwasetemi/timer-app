@@ -1,0 +1,17 @@
+[package]
+name = "timer-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Views, theme and shortcuts for Timer App."
+
+[dependencies]
+timer-core.workspace = true
+gpui-kit.workspace = true
+qrcode.workspace = true
+tiny-skia-path.workspace = true
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }

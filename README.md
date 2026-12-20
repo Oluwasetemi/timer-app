@@ -1,176 +1,73 @@
 # Timer App
 
-A professional presentation timer application built with Tauri, React, and TypeScript. Perfect for tracking time during presentations, meetings, or any timed activities with support for projection mode.
+A presentation timer for the desktop, with a clock you can read from the back of the room. Built
+in Rust with [GPUI](https://gpui.rs) and [GPUI Kit](https://crates.io/crates/gpui-kit).
 
-## Features
+## What it does
 
-- ⏱️ **Multiple Time Slots** - Create and manage multiple timers with custom durations
-- 🎯 **Projection Mode** - Full-screen projection with large, easy-to-read countdown
-- 📺 **Multi-Window Support** - Project to a second screen/display
-- ⚠️ **Smart Warnings** - Visual red flash warnings at 50%, 75%, and 90% of duration
-- ⏸️ **Pause/Resume** - Pause and resume timers without losing progress
-- 🔄 **Restart** - Quickly restart completed timers
-- 🎨 **Clean UI** - Modern interface with Tailwind CSS v4 and shadcn/ui
-- 💾 **Persistent Storage** - Timers sync across windows and persist between sessions
-- 🔔 **Desktop Notifications** - Get notified when timers complete
+- **Time slots.** Give each part of an event a title and a length. Start, pause, continue, stop,
+  reset or restart it.
+- **Down or up.** Slots count down by default. Any slot can count up instead.
+- **Warnings.** The clock turns red for a few seconds at 50%, 75% and 90% of a slot, and stays
+  red when time is up.
+- **Full screen and projector.** Fill this screen with the clock, or open it in its own window,
+  which goes full screen on a second display if there is one.
+- **Agendas.** Save a set of slots and add them all again next time. Slots you use often can be
+  presets.
+- **Chapters.** Export what happened as chapter markers, as text or WebVTT, for the recording.
+- **Connect.** Phones on the same Wi-Fi can show the clock in a browser, and control it once they
+  have the code.
+- **Light and dark**, following the system until you choose.
 
-## Tech Stack
+Timers survive quitting: a running slot keeps its place while the app is closed.
 
-- **Frontend:** React 19, TypeScript, Vite
-- **Desktop:** Tauri v2
-- **Styling:** Tailwind CSS v4, shadcn/ui
-- **Package Manager:** Bun
+## Keys
 
-## Installation
+`⌘` is Control on Windows and Linux. Press `⌘/` in the app for the full list.
 
-### Prerequisites
+| Key | Does |
+| --- | --- |
+| Space | Start, pause or continue |
+| ⌘. | Stop |
+| ⌘R | Reset |
+| ⇧⌘R | Restart |
+| ⌘→ | Start the next slot |
+| ⌘N | New time slot |
+| ⇧⌘F | Full screen |
+| ⇧⌘P | Projector window |
+| ⌘K | Connect a phone |
 
-- [Bun](https://bun.sh/) - JavaScript runtime and package manager
-- [Rust](https://rustup.rs/) - Required for Tauri
+## Connecting a phone
 
-### Setup
+Connect is off until you turn it on. While it is on, anyone on the network with the address can
+see the clock. Controlling it takes the six-digit code shown in the app, and five wrong tries
+lock pairing for 30 seconds. Traffic is plain HTTP, so use it on a network you trust.
 
-```bash
-# Clone the repository
-git clone https://github.com/YOUR_USERNAME/timer-app.git
-cd timer-app
+## Develop
 
-# Install dependencies
-bun install
+You need [Rust](https://rustup.rs) and, optionally, [just](https://just.systems).
 
-# Run in development mode
-bun run tauri dev
-
-# Build for production
-bun run tauri build
+```sh
+just dev       # run the app
+just test      # run the tests
+just lint      # formatting and clippy
+just package   # installers for this system, into dist/
 ```
 
-## Usage
+On macOS, GPUI also needs Xcode with its Metal toolchain.
 
-### Creating a Timer
+The code is laid out in [AGENTS.md](AGENTS.md).
 
-1. Enter a title for your time slot
-2. Set the duration (hours, minutes, seconds)
-3. Click "Add Time Slot"
-4. Click "Start" to begin the timer
+## Release
 
-### Projection Mode
+Push a `v*` tag. GitHub Actions builds the macOS and Windows installers and attaches them to a
+release.
 
-**In-App Full Screen:**
-- Click "Full Screen" button when a timer is running
-- Press "Exit Projection" to return to normal view
-
-**Separate Window:**
-- Click "Project to Window" to open a dedicated projection window
-- Perfect for projecting to a second screen or projector
-- The projection window stays in sync with the main window
-
-### Warning System
-
-The timer automatically flashes red at key milestones:
-- **50% elapsed** - 3 second red flash
-- **75% elapsed** - 5 second red flash
-- **90% elapsed** - 10 second red flash
-- **Time Up** - Countdown and "Time Up!" message turn red
-
-### Keyboard Shortcuts
-
-- Pause/Resume timers with control buttons
-- Delete time slots you no longer need
-- Restart completed timers instantly
-
-## Development
-
-```bash
-# Start development server
-bun run dev
-
-# Type checking
-bun run build
-
-# Preview production build
-bun run preview
+```sh
+git tag v0.2.0
+git push origin v0.2.0
 ```
-
-## Building for Release
-
-### Local Build
-
-```bash
-# Build for your current platform
-bun run tauri build
-```
-
-Outputs:
-- **macOS:** `.dmg` and `.app` in `src-tauri/target/release/bundle/`
-- **Windows:** `.msi` and `.exe` in `src-tauri/target/release/bundle/`
-
-### GitHub Actions (Automated)
-
-The project includes automated builds for both macOS and Windows:
-
-```bash
-# Create and push a release tag
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-GitHub Actions will automatically:
-1. Build for macOS and Windows
-2. Create a GitHub Release
-3. Upload all installers (DMG, MSI, EXE)
-
-## Project Structure
-
-```
-timer-app/
-├── src/
-│   ├── components/          # React components
-│   │   ├── Timer.tsx        # Timer display with warnings
-│   │   ├── TimeSlotForm.tsx # Create new time slots
-│   │   └── TimeSlotList.tsx # List of time slots
-│   ├── hooks/               # Custom React hooks
-│   │   ├── useTimeSlots.ts  # Timer state management
-│   │   └── useWindowLabel.ts # Window detection
-│   ├── types.ts             # TypeScript interfaces
-│   ├── App.tsx              # Main application
-│   └── App.css              # Styles
-├── src-tauri/
-│   ├── src/
-│   │   └── lib.rs           # Rust backend (Tauri commands)
-│   └── tauri.conf.json      # Tauri configuration
-└── .github/
-    └── workflows/
-        └── release.yml      # CI/CD for releases
-```
-
-## Configuration
-
-### Tauri Settings
-
-Edit `src-tauri/tauri.conf.json`:
-- `productName` - Application name
-- `version` - App version
-- `identifier` - Unique app identifier
-
-### Styling
-
-The app uses Tailwind CSS v4 with custom themes. Modify `src/App.css` to customize colors and styles.
-
-## Recommended IDE Setup
-
-- [VS Code](https://code.visualstudio.com/)
-- [Tauri Extension](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode)
-- [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
 
 ## License
 
 MIT
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-## Support
-
-For issues and feature requests, please open an issue on GitHub.
