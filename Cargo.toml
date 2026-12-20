@@ -1,0 +1,29 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/ui", "crates/desktop"]
+default-members = ["crates/desktop"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/Oluwasetemi/timer-app"
+
+[workspace.dependencies]
+gpui-kit = "1.0"
+anyhow = "1"
+async-channel = "2"
+dirs = "6"
+getrandom = "0.4"
+qrcode = { version = "0.15", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tiny-skia-path = "0.12"
+
+timer-core = { path = "crates/core" }
+timer-ui = { path = "crates/ui" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
