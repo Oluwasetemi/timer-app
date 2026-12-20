@@ -51,3 +51,10 @@ application-folder-position = { x = 440, y = 180 }
 installer-icon = "assets/icons/icon.ico"
 # Installs per user, so no administrator is needed.
 installer-mode = "currentUser"
+# Drawn from the app's own flip clock and colours, at the sizes each installer asks for.
+header-image = "assets/installer/nsis-header.bmp"
+sidebar-image = "assets/installer/nsis-sidebar.bmp"
+
+[package.metadata.packager.wix]
+banner-path = "assets/installer/wix-banner.bmp"
+dialog-image-path = "assets/installer/wix-dialog.bmp"
