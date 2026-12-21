@@ -31,6 +31,8 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Namespace TimerAppProbe -Name Win32 -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 [DllImport("user32.dll")] public static extern uint GetGuiResources(IntPtr hProcess, uint uiFlags);
 '@
 
@@ -59,6 +61,7 @@ New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
 
 $rows = New-Object System.Collections.Generic.List[object]
 $script:hitLimit = $false
+$script:openedInFront = $false
 $script:app = $null
 $script:cover = $null
 $started = Get-Date
@@ -177,6 +180,13 @@ try {
         $script:app.Refresh()
     }
 
+    # Before this script brings it forward: did the app put its own window in front?
+    Wait-Pumping 2
+    $frontProcess = [uint32]0
+    [void][TimerAppProbe.Win32]::GetWindowThreadProcessId([TimerAppProbe.Win32]::GetForegroundWindow(), [ref]$frontProcess)
+    $script:openedInFront = ($frontProcess -eq $script:app.Id)
+    Write-Host "Opened in front of other windows: $(if ($script:openedInFront) { 'yes' } else { 'no' })"
+
     $ok = $true
     Set-AppInFront
     $ok = Invoke-Phase 'in front'
@@ -230,6 +240,7 @@ $baseline = $rows[0].PrivateMB
 $peak = ($rows | Measure-Object PrivateMB -Maximum).Maximum
 $growth = $peak - $baseline
 Write-Host "Private memory: $baseline MB at first sample, $peak MB at most, $growth MB of growth."
+Write-Host "Opened in front of other windows: $(if ($script:openedInFront) { 'yes' } else { 'no' })"
 Write-Host "Samples: $(Join-Path $OutDir 'samples.csv')"
 
 if ($script:hitLimit -or $growth -gt $MaxGrowthMB) {
