@@ -45,7 +45,7 @@ impl EventEmitter<Notice> for TimerState {}
 impl TimerState {
     pub fn new(store: Store, cx: &mut Context<Self>) -> Self {
         let (mut saved, problem) = store.load();
-        // Anything that ran out while the app was closed is finished, but not news.
+        // Anything that ran out while the app was closed is in overtime, but not news.
         saved.session.tick(now());
         let mut this = Self {
             saved,
@@ -330,15 +330,15 @@ impl TimerState {
 
     /// Returns whether anything is still running.
     pub fn tick(&mut self, now: Millis, cx: &mut Context<Self>) -> bool {
-        let finished = self.saved.session.tick(now);
-        for title in &finished {
+        let time_up = self.saved.session.tick(now);
+        for title in &time_up {
             notify::time_up(title, cx);
         }
         let running = self.session().is_running();
         if !running {
             self.ticker = None;
         }
-        if !finished.is_empty() {
+        if !time_up.is_empty() {
             self.changed(cx);
             return running;
         }

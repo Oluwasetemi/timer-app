@@ -18,7 +18,7 @@ use gpui_kit::{
     px,
 };
 use timer_core::{
-    now,
+    Millis, Slot, now,
     slot::{clock, length},
 };
 
@@ -77,12 +77,12 @@ impl Render for AgendaPane {
                             .flex_1()
                             .min_w_0()
                             .child(div().font_medium().child(slot.plan.title.clone()))
-                            .child(div().text_sm().text_color(t.quiet).child(format!(
-                                "{}, {} of {}",
-                                phase_word(slot.phase),
-                                clock(ran, false),
-                                clock(u64::from(slot.plan.duration_secs), false),
-                            ))),
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(t.quiet)
+                                    .child(ran_for(slot, ran, now)),
+                            ),
                     )
             })
             .collect();
@@ -166,5 +166,15 @@ impl Render for AgendaPane {
                             }),
                     ),
             )
+    }
+}
+
+/// Such as "Stopped, 06:23 of 05:00, 01:23 over".
+fn ran_for(slot: &Slot, ran: u64, now: Millis) -> String {
+    let planned = clock(u64::from(slot.plan.duration_secs), false);
+    let line = format!("{}, {} of {planned}", phase_word(slot), clock(ran, false));
+    match slot.overtime_secs(now) {
+        0 => line,
+        over => format!("{line}, {} over", clock(over, false)),
     }
 }

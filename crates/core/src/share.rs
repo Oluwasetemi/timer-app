@@ -19,7 +19,7 @@ use async_channel::{Receiver, Sender};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::{Command, Phase, Slot, slot};
+use crate::{Command, Phase, Slot};
 
 /// Tried first, so the address is usually the same from one day to the next.
 pub const PORT: u16 = 7420;
@@ -307,19 +307,17 @@ fn state(slot: Option<&Slot>, now: i64) -> Value {
         return json!({ "slot": null });
     };
     let phase = match slot.phase {
-        // The app marks a slot finished a moment after its time is up. Don't show that gap.
-        Phase::Running { .. } if slot.elapsed_ms(now) >= slot.duration_ms() => "finished",
         Phase::Ready => "ready",
+        Phase::Running { .. } if slot.is_time_up(now) => "overtime",
         Phase::Running { .. } => "running",
         Phase::Paused { .. } => "paused",
         Phase::Stopped { .. } => "stopped",
-        Phase::Finished { .. } => "finished",
     };
     json!({ "slot": {
         "title": slot.plan.title,
-        "clock": slot::clock(slot.display_secs(now), slot.plan.duration_secs >= 3600),
+        "clock": slot.face(now),
         "phase": phase,
-        "alarm": phase == "finished" || slot.is_alarm(now),
+        "alarm": slot.is_alarm(now),
         "progress": slot.progress(now),
     }})
 }
@@ -429,6 +427,13 @@ main { align-self: center; text-align: center; width: 100%; max-width: 60rem; ma
 #clock.long span { flex-basis: 14%; }
 #clock i { flex: 0 0 4%; display: grid; align-content: space-evenly; justify-items: center; }
 #clock i::before, #clock i::after { content: ""; width: 60%; aspect-ratio: 1; background: var(--ink); }
+/* The plus in front of overtime. */
+#clock em {
+  flex: 0 0 6%; align-self: center; aspect-ratio: 1;
+  background:
+    linear-gradient(var(--ink), var(--ink)) center / 100% 22% no-repeat,
+    linear-gradient(var(--ink), var(--ink)) center / 22% 100% no-repeat;
+}
 h1 { font-size: 1.5rem; line-height: 1.25; margin-top: 1.5rem; text-wrap: balance; }
 #status, .hint { color: var(--quiet); }
 footer { width: 100%; max-width: 28rem; margin-inline: auto; padding-top: 1.5rem; }
@@ -491,7 +496,7 @@ const PHASES = {
   running: ["Pause", "pause", "Running"],
   paused: ["Continue", "continue", "Paused"],
   stopped: ["Restart", "restart", "Stopped"],
-  finished: ["Restart", "restart", "Time is up"],
+  overtime: ["Pause", "pause", "Over time"],
 };
 
 function setToken(value) {
@@ -508,6 +513,7 @@ function draw(text) {
   $("clock").setAttribute("aria-label", text || "No time slot");
   $("clock").replaceChildren(...[...text].map(c => {
     if (c === ":") return document.createElement("i");
+    if (c === "+") return document.createElement("em");
     const flap = document.createElement("span"), digit = document.createElement("b");
     digit.textContent = c;
     flap.append(digit);
@@ -528,7 +534,7 @@ async function refresh() {
     go = command;
     $("status").textContent = slot ? status : "Add one in Timer App.";
     $("controls").querySelectorAll("button").forEach(b => b.disabled = !slot);
-    if (slot && slot.phase === "running") wait = 250;
+    if (slot && (slot.phase === "running" || slot.phase === "overtime")) wait = 250;
   } catch {
     $("status").textContent = "Lost the connection. Check that sharing is on in Timer App.";
     document.body.classList.remove("alarm");
@@ -583,6 +589,16 @@ refresh();
 mod tests {
     use super::*;
     use crate::{Direction, SlotPlan};
+
+    #[test]
+    fn phones_see_overtime_counting_up_in_red() {
+        let mut slot = Slot::new(1, SlotPlan::new("Talk", 60, Direction::Down));
+        slot.start(0);
+        let shown = state(Some(&slot), 65_000);
+        assert_eq!(shown["slot"]["phase"], "overtime");
+        assert_eq!(shown["slot"]["clock"], "+00:05");
+        assert_eq!(shown["slot"]["alarm"], true);
+    }
 
     fn start() -> (Share, Receiver<Command>) {
         Share::start(Ipv4Addr::LOCALHOST.into(), 0).unwrap()
