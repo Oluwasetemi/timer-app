@@ -43,12 +43,10 @@ pub enum Phase {
     Paused {
         banked: u64,
     },
-    /// Ended by hand before its time was up.
+    /// Ended by hand, before its time was up or in overtime. Slots saved as `finished` by
+    /// version 0.2, which stopped counting at zero, load as stopped at their full length.
+    #[serde(alias = "finished")]
     Stopped {
-        banked: u64,
-    },
-    /// Ran its full length.
-    Finished {
         banked: u64,
     },
 }
@@ -84,6 +82,9 @@ pub struct Slot {
     pub started_at: Option<Millis>,
     #[serde(default)]
     pub ended_at: Option<Millis>,
+    /// When its time ran out. It keeps running after that, counting overtime.
+    #[serde(default)]
+    pub time_up_at: Option<Millis>,
 }
 
 impl Slot {
@@ -94,6 +95,7 @@ impl Slot {
             phase: Phase::Ready,
             started_at: None,
             ended_at: None,
+            time_up_at: None,
         }
     }
 
@@ -101,35 +103,56 @@ impl Slot {
         u64::from(self.plan.duration_secs) * 1000
     }
 
-    /// How long it has run, never more than its length.
+    /// How long it has run, overtime included.
     pub fn elapsed_ms(&self, now: Millis) -> u64 {
-        let elapsed = match self.phase {
+        match self.phase {
             Phase::Ready => 0,
             // A clock set backwards must not undo time already counted.
             Phase::Running { since, banked } => banked + (now - since).max(0) as u64,
-            Phase::Paused { banked } | Phase::Stopped { banked } | Phase::Finished { banked } => {
-                banked
-            }
-        };
-        elapsed.min(self.duration_ms())
-    }
-
-    /// The seconds on the clock face. A countdown rounds up, so it opens on its full length and
-    /// reaches zero exactly when time is up.
-    pub fn display_secs(&self, now: Millis) -> u64 {
-        let finished = matches!(self.phase, Phase::Finished { .. });
-        match self.plan.direction {
-            Direction::Down if finished => 0,
-            Direction::Down => (self.duration_ms() - self.elapsed_ms(now)).div_ceil(1000),
-            Direction::Up if finished => u64::from(self.plan.duration_secs),
-            Direction::Up => self.elapsed_ms(now) / 1000,
+            Phase::Paused { banked } | Phase::Stopped { banked } => banked,
         }
     }
 
-    /// How much of the slot has gone, from 0 to 1.
+    /// Whether it has run its full length. It may still be running, in overtime.
+    pub fn is_time_up(&self, now: Millis) -> bool {
+        self.phase != Phase::Ready && self.elapsed_ms(now) >= self.duration_ms()
+    }
+
+    /// How long it has run past its length, in whole seconds.
+    pub fn overtime_secs(&self, now: Millis) -> u64 {
+        match self.phase {
+            Phase::Ready => 0,
+            _ => self.elapsed_ms(now).saturating_sub(self.duration_ms()) / 1000,
+        }
+    }
+
+    /// The seconds on the clock face. A countdown rounds up, so it opens on its full length and
+    /// reaches zero exactly when time is up. From the first whole second of overtime, either
+    /// direction shows the overtime instead, counting up.
+    pub fn display_secs(&self, now: Millis) -> u64 {
+        let over = self.overtime_secs(now);
+        if over > 0 {
+            return over;
+        }
+        let elapsed = self.elapsed_ms(now).min(self.duration_ms());
+        match self.plan.direction {
+            Direction::Down => (self.duration_ms() - elapsed).div_ceil(1000),
+            Direction::Up => elapsed / 1000,
+        }
+    }
+
+    /// The clock face, such as `04:59`, or `+01:23` in overtime.
+    pub fn face(&self, now: Millis) -> String {
+        let secs = self.display_secs(now);
+        let hours = self.plan.duration_secs >= 3600 || secs >= 3600;
+        let sign = if self.overtime_secs(now) > 0 { "+" } else { "" };
+        format!("{sign}{}", clock(secs, hours))
+    }
+
+    /// How much of the slot has gone, from 0 to 1. Overtime stays at 1.
     pub fn progress(&self, now: Millis) -> f32 {
         match self.duration_ms() {
-            _ if matches!(self.phase, Phase::Finished { .. }) => 1.,
+            _ if self.is_time_up(now) => 1.,
             0 => 0.,
             duration => (self.elapsed_ms(now) as f64 / duration as f64) as f32,
         }
@@ -139,9 +162,8 @@ impl Slot {
         matches!(self.phase, Phase::Running { .. })
     }
 
-    /// Stopped or finished.
-    pub fn is_over(&self) -> bool {
-        matches!(self.phase, Phase::Stopped { .. } | Phase::Finished { .. })
+    pub fn is_stopped(&self) -> bool {
+        matches!(self.phase, Phase::Stopped { .. })
     }
 
     /// Whether a warning is showing. Every screen works this out from the time alone, so the
@@ -157,9 +179,9 @@ impl Slot {
         })
     }
 
-    /// Red on screen: a warning is showing, or time is up.
+    /// Red on screen: a warning is showing, or it is running in overtime.
     pub fn is_alarm(&self, now: Millis) -> bool {
-        matches!(self.phase, Phase::Finished { .. }) || self.is_warning(now)
+        (self.is_running() && self.is_time_up(now)) || self.is_warning(now)
     }
 
     /// Start from the beginning, whatever came before.
@@ -170,6 +192,7 @@ impl Slot {
         };
         self.started_at = Some(now);
         self.ended_at = None;
+        self.time_up_at = None;
     }
 
     pub fn pause(&mut self, now: Millis) {
@@ -200,20 +223,20 @@ impl Slot {
         self.phase = Phase::Ready;
         self.started_at = None;
         self.ended_at = None;
+        self.time_up_at = None;
     }
 
-    /// Finish the slot if its time is up. Returns whether it just finished.
+    /// Note when the slot's time ran out, the first time it has. Returns whether it just did.
+    /// The slot keeps running, into overtime, until it is stopped.
     pub fn tick(&mut self, now: Millis) -> bool {
         let Phase::Running { since, banked } = self.phase else {
             return false;
         };
-        let duration = self.duration_ms();
-        if self.elapsed_ms(now) < duration {
+        if self.time_up_at.is_some() || !self.is_time_up(now) {
             return false;
         }
-        self.phase = Phase::Finished { banked: duration };
-        // The true end, not the moment it was noticed: the app may have been closed.
-        self.ended_at = Some(since + duration.saturating_sub(banked) as Millis);
+        // The true moment, not when it was noticed: the app may have been closed.
+        self.time_up_at = Some(since + self.duration_ms().saturating_sub(banked) as Millis);
         true
     }
 }
@@ -274,8 +297,82 @@ mod tests {
         s.start(T0);
         assert_eq!(s.display_secs(T0 + 999), 0);
         assert_eq!(s.display_secs(T0 + 1000), 1);
+        assert_eq!(s.face(T0 + 60_000), "01:00");
+        assert_eq!(s.face(T0 + 60_999), "01:00");
+    }
+
+    #[test]
+    fn keeps_counting_overtime_after_zero_until_stopped() {
+        let mut s = slot(60, Direction::Down);
+        s.start(T0);
+        assert_eq!(s.face(T0 + 60_000), "00:00");
         assert!(s.tick(T0 + 60_000));
-        assert_eq!(s.display_secs(T0 + 90_000), 60);
+        assert!(s.is_running(), "time up does not stop it");
+        assert_eq!(s.face(T0 + 60_999), "00:00");
+        assert_eq!(s.face(T0 + 61_000), "+00:01");
+        assert_eq!(s.face(T0 + 143_000), "+01:23");
+        assert!(s.is_alarm(T0 + 143_000));
+        assert_eq!(s.progress(T0 + 143_000), 1.);
+
+        s.stop(T0 + 143_500);
+        assert_eq!(s.phase, Phase::Stopped { banked: 143_500 });
+        assert_eq!(s.ended_at, Some(T0 + 143_500));
+        assert_eq!(
+            s.face(T0 + 999_000),
+            "+01:23",
+            "the overtime stays on the face"
+        );
+        assert!(
+            !s.is_alarm(T0 + 999_000),
+            "a stopped slot does not stay red"
+        );
+    }
+
+    #[test]
+    fn counting_up_shows_overtime_the_same_way() {
+        let mut s = slot(60, Direction::Up);
+        s.start(T0);
+        assert_eq!(s.face(T0 + 125_000), "+01:05");
+    }
+
+    #[test]
+    fn overtime_past_an_hour_shows_hours() {
+        let mut s = slot(60, Direction::Down);
+        s.start(T0);
+        assert_eq!(s.face(T0 + 60_000 + 3_661_000), "+01:01:01");
+    }
+
+    #[test]
+    fn pausing_in_overtime_keeps_it_and_stops_the_red() {
+        let mut s = slot(60, Direction::Down);
+        s.start(T0);
+        s.tick(T0 + 60_000);
+        s.pause(T0 + 70_000);
+        assert_eq!(s.face(T0 + 500_000), "+00:10");
+        assert!(!s.is_alarm(T0 + 500_000));
+        s.resume(T0 + 500_000);
+        assert_eq!(s.face(T0 + 505_000), "+00:15");
+        assert!(!s.tick(T0 + 505_000), "time is up only once");
+    }
+
+    #[test]
+    fn restarting_clears_the_overtime() {
+        let mut s = slot(60, Direction::Down);
+        s.start(T0);
+        s.tick(T0 + 60_000);
+        s.start(T0 + 100_000);
+        assert_eq!(s.time_up_at, None);
+        assert_eq!(s.face(T0 + 100_000), "01:00");
+        assert!(s.tick(T0 + 160_000), "it can run out again");
+    }
+
+    #[test]
+    fn loads_a_slot_finished_by_version_0_2_as_stopped() {
+        let saved = r#"{"id":1,"title":"Talk","duration_secs":60,"direction":"down",
+            "phase":{"is":"finished","banked":60000},"started_at":1,"ended_at":60001}"#;
+        let s: Slot = serde_json::from_str(saved).unwrap();
+        assert_eq!(s.phase, Phase::Stopped { banked: 60_000 });
+        assert_eq!(s.face(T0), "00:00");
     }
 
     #[test]
@@ -301,15 +398,16 @@ mod tests {
     }
 
     #[test]
-    fn finishing_late_records_the_true_end() {
+    fn noticing_late_records_when_time_really_ran_out() {
         let mut s = slot(60, Direction::Down);
         s.start(T0);
         s.pause(T0 + 20_000);
         s.resume(T0 + 50_000);
         assert!(!s.tick(T0 + 89_999));
         assert!(s.tick(T0 + 500_000));
-        assert_eq!(s.ended_at, Some(T0 + 90_000));
-        assert!(!s.tick(T0 + 500_001), "finishes once");
+        assert_eq!(s.time_up_at, Some(T0 + 90_000));
+        assert_eq!(s.ended_at, None, "it has not ended: it is in overtime");
+        assert!(!s.tick(T0 + 500_001), "time is up once");
     }
 
     #[test]

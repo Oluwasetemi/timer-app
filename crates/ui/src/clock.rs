@@ -25,6 +25,7 @@ const FLIP: Duration = Duration::from_millis(380);
 const FLAP_WIDTH: f32 = 0.66;
 const GAP: f32 = 0.045;
 const COLON_WIDTH: f32 = 0.24;
+const PLUS_WIDTH: f32 = 0.36;
 const NUMERAL_HEIGHT: f32 = 0.68;
 const RADIUS: f32 = 0.055;
 
@@ -118,10 +119,10 @@ struct Place {
 }
 
 fn relative_cell(character: char) -> f32 {
-    if character == ':' {
-        COLON_WIDTH
-    } else {
-        FLAP_WIDTH
+    match character {
+        ':' => COLON_WIDTH,
+        '+' => PLUS_WIDTH,
+        _ => FLAP_WIDTH,
     }
 }
 
@@ -143,10 +144,10 @@ fn paint(places: &[Place], bounds: Bounds<Pixels>, tokens: Tokens, window: &mut 
     for place in places {
         let relative = relative_cell(place.now);
         let cell = Bounds::new(point(x, y), size(px(relative * height), px(height)));
-        if place.now == ':' {
-            paint_colon(cell, tokens.ink, window);
-        } else {
-            paint_flaps(place, cell, tokens, window);
+        match place.now {
+            ':' => paint_colon(cell, tokens.ink, window),
+            '+' => paint_plus(cell, tokens.ink, window),
+            _ => paint_flaps(place, cell, tokens, window),
         }
         x += cell.size.width + px(GAP * height);
     }
@@ -159,6 +160,17 @@ fn paint_colon(cell: Bounds<Pixels>, color: Hsla, window: &mut Window) {
         let center = point(cell.center().x, cell.origin.y + cell.size.height * at);
         let origin = center - point(side / 2., side / 2.);
         window.paint_quad(fill(Bounds::new(origin, size(side, side)), color));
+    }
+}
+
+/// The sign in front of overtime: two bars as thick as the colon's squares, beside the flaps.
+fn paint_plus(cell: Bounds<Pixels>, color: Hsla, window: &mut Window) {
+    let thick = cell.size.height * 0.1;
+    let reach = cell.size.width;
+    let center = cell.center();
+    for bar in [size(reach, thick), size(thick, reach)] {
+        let origin = center - point(bar.width / 2., bar.height / 2.);
+        window.paint_quad(fill(Bounds::new(origin, bar), color));
     }
 }
 

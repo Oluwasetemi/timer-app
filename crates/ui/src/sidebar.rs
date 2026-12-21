@@ -15,7 +15,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px, relative,
 };
-use timer_core::{Command, Phase, Slot, slot::length};
+use timer_core::{Command, Phase, Slot, now, slot::length};
 
 use crate::{
     actions::{ClearSlots, Connect, DeleteSlot, EditSlot, MoveSlotDown, MoveSlotUp, NewSlot},
@@ -41,15 +41,18 @@ impl Sidebar {
         let status = match slot.phase {
             Phase::Ready => length(slot.plan.duration_secs),
             Phase::Running { .. } | Phase::Paused { .. } => face(slot),
-            _ => phase_word(slot.phase).to_string(),
+            // How far over it ran, if it did, says more than "Stopped".
+            Phase::Stopped { .. } if slot.overtime_secs(now()) > 0 => face(slot),
+            Phase::Stopped { .. } => phase_word(slot).to_string(),
         };
-        let spoken = format!("{}, {}, {status}", slot.plan.title, phase_word(slot.phase));
+        let spoken = format!("{}, {}, {status}", slot.plan.title, phase_word(slot));
         let icon = match slot.phase {
             Phase::Ready => IconName::Circle,
             Phase::Running { .. } => IconName::Play,
             Phase::Paused { .. } => IconName::Pause,
+            // Ran its full length.
+            Phase::Stopped { .. } if slot.time_up_at.is_some() => IconName::Check,
             Phase::Stopped { .. } => IconName::Square,
-            Phase::Finished { .. } => IconName::Check,
         };
         let (state, menu_state) = (self.state.clone(), self.state.clone());
         SidebarMenuItem::new(slot.plan.title.clone())

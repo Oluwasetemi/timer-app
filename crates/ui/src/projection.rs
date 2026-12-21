@@ -117,11 +117,12 @@ impl Render for Screen {
     }
 }
 
-/// Running needs no caption: the clock is moving.
+/// Running needs no caption, the clock is moving, until it runs into overtime.
 fn audience_status(slot: &Slot) -> Option<&'static str> {
     match slot.phase {
-        Phase::Running { .. } | Phase::Ready => None,
-        phase => Some(phase_word(phase)),
+        Phase::Ready => None,
+        Phase::Running { .. } if !slot.is_time_up(now()) => None,
+        _ => Some(phase_word(slot)),
     }
 }
 

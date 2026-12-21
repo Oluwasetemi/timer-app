@@ -19,7 +19,7 @@ use gpui_kit::{
 };
 use timer_core::{
     Direction, Phase, Slot, now,
-    slot::{WARNINGS, clock, length},
+    slot::{WARNINGS, length},
 };
 
 use crate::{
@@ -45,9 +45,9 @@ impl Stage {
     }
 }
 
-/// The time on a slot's clock face.
+/// The time on a slot's clock face, with a `+` in front of overtime.
 pub fn face(slot: &Slot) -> String {
-    clock(slot.display_secs(now()), slot.plan.duration_secs >= 3600)
+    slot.face(now())
 }
 
 /// What the main button does next.
@@ -56,17 +56,17 @@ pub fn next_step(phase: Phase) -> (&'static str, IconName) {
         Phase::Ready => ("Start", IconName::Play),
         Phase::Running { .. } => ("Pause", IconName::Pause),
         Phase::Paused { .. } => ("Continue", IconName::Play),
-        Phase::Stopped { .. } | Phase::Finished { .. } => ("Restart", IconName::RotateCcw),
+        Phase::Stopped { .. } => ("Restart", IconName::RotateCcw),
     }
 }
 
-pub fn phase_word(phase: Phase) -> &'static str {
-    match phase {
+pub fn phase_word(slot: &Slot) -> &'static str {
+    match slot.phase {
         Phase::Ready => "Ready",
+        Phase::Running { .. } if slot.is_time_up(now()) => "Over time",
         Phase::Running { .. } => "Running",
         Phase::Paused { .. } => "Paused",
         Phase::Stopped { .. } => "Stopped",
-        Phase::Finished { .. } => "Time is up",
     }
 }
 
@@ -220,7 +220,7 @@ fn details(slot: &Slot, tokens: Tokens, cx: &App) -> impl IntoElement {
                         .text_ellipsis()
                         .child(slot.plan.title.clone()),
                 )
-                .child(Label::new(phase_word(slot.phase)).text_color(tokens.quiet)),
+                .child(Label::new(phase_word(slot)).text_color(tokens.quiet)),
         )
         .child(track(slot, tokens, 6.))
         .child(

@@ -175,7 +175,7 @@ impl Session {
         }
     }
 
-    /// Finish any slot whose time is up, returning the titles of those that just finished.
+    /// Note any slot whose time just ran out, returning their titles. They keep running.
     pub fn tick(&mut self, now: Millis) -> Vec<String> {
         self.slots
             .iter_mut()
@@ -256,7 +256,7 @@ mod tests {
         let (mut s, ids) = session(&["A", "B"]);
         s.apply(ids[0], Command::Toggle, T0);
         s.apply(ids[0], Command::Next, T0 + 1000);
-        assert!(s.slots[0].is_over() && s.slots[1].is_running());
+        assert!(s.slots[0].is_stopped() && s.slots[1].is_running());
         s.apply(ids[1], Command::Next, T0 + 2000);
         assert!(s.slots[1].is_running());
     }
