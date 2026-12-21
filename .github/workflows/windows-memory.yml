@@ -1,0 +1,44 @@
+name: Windows memory
+
+# Runs the release app on Windows and records its memory through scripts/windows-memory.ps1.
+on:
+  push:
+    branches:
+      - debug/windows-memory
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  memory:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Fail in seconds, not after the build, if the script does not parse.
+      - name: Parse the script
+        shell: powershell
+        run: |
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path scripts/windows-memory.ps1), [ref]$null, [ref]$errors)
+          if ($errors) { $errors | ForEach-Object { Write-Host "$($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
+      - name: Rust
+        shell: bash
+        run: rustup update stable && rustup default stable
+      - name: Build
+        shell: bash
+        run: cargo build --release --locked -p timer-desktop
+      # Windows PowerShell 5.1, the one every Windows PC has.
+      - name: Measure
+        shell: powershell
+        run: ./scripts/windows-memory.ps1 -AppPath target/release/timer-app.exe -Screenshots -OutDir "$env:RUNNER_TEMP\memory"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-memory
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/memory/*.csv
+            ${{ runner.temp }}/memory/*.png
+            ${{ runner.temp }}/memory/*.txt
