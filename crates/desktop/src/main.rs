@@ -95,6 +95,9 @@ fn open_main_window(cx: &mut App) {
     };
     let window = gpui_kit::open_window(options, cx, |window, cx| {
         window.set_window_title(APP_NAME);
+        // `cx.activate` brings the app forward on macOS but does nothing on Windows, where the
+        // window opened behind whatever was in front. Asking the window itself works on both.
+        window.activate_window();
         // The projector shows this window's timer, so it goes when this window does.
         window.on_window_should_close(cx, |_, cx| {
             cx.quit();
