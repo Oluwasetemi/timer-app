@@ -7175,7 +7175,7 @@ dependencies = [
 
 [[package]]
 name = "timer-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -7187,7 +7187,7 @@ dependencies = [
 
 [[package]]
 name = "timer-desktop"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "cargo-packager-updater",
  "gpui-kit",
@@ -7198,7 +7198,7 @@ dependencies = [
 
 [[package]]
 name = "timer-ui"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "gpui-kit",
  "qrcode",
