@@ -24,10 +24,10 @@ lint:
     cargo fmt --all -- --check
     cargo clippy --workspace --all-targets -- -D warnings
 
-# macOS: .app + .dmg; Windows: .exe (NSIS) + .msi.
+# macOS: .app + .dmg; Windows: setup .exe (NSIS).
 # Needs `cargo install cargo-packager --version 0.11.8 --locked`.
 
 # Build this system's installers into dist/
 package:
     cargo build --release --locked -p timer-desktop
-    cargo packager --release -p timer-desktop --formats {{ if os() == "macos" { "app,dmg" } else if os() == "windows" { "nsis,wix" } else { "deb,appimage" } }}
+    cargo packager --release -p timer-desktop --formats {{ if os() == "macos" { "app,dmg" } else if os() == "windows" { "nsis" } else { "deb,appimage" } }}

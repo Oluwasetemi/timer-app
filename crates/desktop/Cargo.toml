@@ -13,6 +13,7 @@ name = "timer-app"
 path = "src/main.rs"
 
 [dependencies]
+cargo-packager-updater = "0.2"
 gpui-kit.workspace = true
 timer-core.workspace = true
 timer-ui.workspace = true
@@ -54,7 +55,3 @@ installer-mode = "currentUser"
 # Drawn from the app's own flip clock and colours, at the sizes each installer asks for.
 header-image = "assets/installer/nsis-header.bmp"
 sidebar-image = "assets/installer/nsis-sidebar.bmp"
-
-[package.metadata.packager.wix]
-banner-path = "assets/installer/wix-banner.bmp"
-dialog-image-path = "assets/installer/wix-dialog.bmp"
