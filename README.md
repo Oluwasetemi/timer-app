@@ -64,8 +64,8 @@ Push a `v*` tag. GitHub Actions builds the macOS and Windows installers and atta
 release.
 
 ```sh
-git tag v0.3.0
-git push origin v0.3.0
+git tag v0.4.0
+git push origin v0.4.0
 ```
 
 ## License
