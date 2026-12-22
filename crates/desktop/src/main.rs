@@ -11,7 +11,9 @@ use gpui_kit::{
 use timer_core::store::Store;
 use timer_ui::{TimerState, Workspace, actions as timer};
 
-gpui_kit::actions!(timer_app, [Quit]);
+mod update;
+
+gpui_kit::actions!(timer_app, [Quit, CheckForUpdates]);
 
 const APP_NAME: &str = "Timer App";
 
@@ -32,6 +34,8 @@ fn main() {
 fn menus() -> Vec<Menu> {
     vec![
         Menu::new(APP_NAME).items([
+            MenuItem::action("Check for Updates…", CheckForUpdates),
+            MenuItem::separator(),
             MenuItem::action("Connect a Phone…", timer::Connect),
             MenuItem::separator(),
             MenuItem::action("Quit Timer App", Quit),
@@ -93,21 +97,32 @@ fn open_main_window(cx: &mut App) {
         app_id: Some("com.oluwasetemi.timer-app".into()),
         ..TitleBar::window_options()
     };
-    let window = gpui_kit::open_window(options, cx, |window, cx| {
-        window.set_window_title(APP_NAME);
-        // `cx.activate` brings the app forward on macOS but does nothing on Windows, where the
-        // window opened behind whatever was in front. Asking the window itself works on both.
-        window.activate_window();
-        // The projector shows this window's timer, so it goes when this window does.
-        window.on_window_should_close(cx, |_, cx| {
-            cx.quit();
-            true
-        });
-        cx.new(|cx| Workspace::new(state, window, cx))
+    let window = gpui_kit::open_window(options, cx, {
+        let state = state.clone();
+        move |window, cx| {
+            window.set_window_title(APP_NAME);
+            // `cx.activate` brings the app forward on macOS but does nothing on Windows, where the
+            // window opened behind whatever was in front. Asking the window itself works on both.
+            window.activate_window();
+            // The projector shows this window's timer, so it goes when this window does.
+            window.on_window_should_close(cx, |_, cx| {
+                cx.quit();
+                true
+            });
+            cx.new(|cx| Workspace::new(state, window, cx))
+        }
     });
-    // Without a window (usually no usable graphics driver) the app would run unseen forever.
-    cx.spawn(async move |_| {
-        if let Err(err) = window.await {
+    cx.spawn(async move |cx| match window.await {
+        // Updates are offered in the window, so they wait for it.
+        Ok((window, _)) => cx.update(|cx| {
+            cx.on_action({
+                let state = state.clone();
+                move |_: &CheckForUpdates, cx| update::check(window, state.clone(), true, cx)
+            });
+            update::check(window, state, false, cx);
+        }),
+        // Without a window (usually no usable graphics driver) the app would run unseen forever.
+        Err(err) => {
             eprintln!("{APP_NAME} could not open its window: {err:#}");
             std::process::exit(1);
         }

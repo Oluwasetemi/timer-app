@@ -31,7 +31,7 @@ jobs:
         include:
           - { os: macos-15, name: macos-arm64, formats: 'app,dmg' }
           - { os: macos-15-intel, name: macos-x64, formats: 'app,dmg' }
-          - { os: windows-2022, name: windows-x64, formats: 'nsis,wix' }
+          - { os: windows-2022, name: windows-x64, formats: nsis }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -44,10 +44,22 @@ jobs:
         run: cargo install cargo-packager --version 0.11.8 --locked
       - name: Build
         run: cargo build --release --locked -p timer-desktop
+      # Installed apps only accept updates signed with this key, so a release cannot go out
+      # without it. Manual runs without it still build, unsigned.
+      - name: Require the signing key for a release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          KEY: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY }}
+        run: '[ -n "$KEY" ] || { echo "Set the CARGO_PACKAGER_SIGN_PRIVATE_KEY secret."; exit 1; }'
+      # With the key set, the packager also writes a .sig beside each file, and on macOS a
+      # .app.tar.gz, which is what the updater downloads.
       - name: Package
+        env:
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD }}
         run: cargo packager --release -p timer-desktop --formats ${{ matrix.formats }}
       # The packager names macOS files after the product and Windows files after the crate, so
-      # give every installer one pattern: timer-app-<version>-<platform>.
+      # give every file one pattern: timer-app-<version>-<platform>, signatures alongside.
       - name: Name the installers
         env:
           PLATFORM: ${{ matrix.name }}
@@ -55,14 +67,16 @@ jobs:
           version=$(cargo pkgid -p timer-desktop | sed 's/.*[#@]//')
           [ -n "$version" ] || { echo "No version for timer-desktop"; exit 1; }
           mkdir installers
-          for file in dist/*.dmg dist/*.exe dist/*.msi; do
+          for file in dist/*.dmg dist/*.exe dist/*.app.tar.gz; do
             [ -e "$file" ] || continue
             case "$file" in
               *.dmg) suffix=.dmg ;;
               *.exe) suffix=-setup.exe ;;
-              *.msi) suffix=.msi ;;
+              *.app.tar.gz) suffix=.app.tar.gz ;;
             esac
-            cp "$file" "installers/timer-app-$version-$PLATFORM$suffix"
+            name="installers/timer-app-$version-$PLATFORM$suffix"
+            cp "$file" "$name"
+            if [ -e "$file.sig" ]; then cp "$file.sig" "$name.sig"; fi
           done
           ls installers
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -82,10 +96,36 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download ${{ github.run_id }} --repo ${{ github.repository }} --dir artifacts
+      # What installed apps read to find this release: each platform's download and signature.
+      - name: Describe the update
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          entry() {
+            file=$(find artifacts -type f -name "$1" | head -n 1)
+            if [ -z "$file" ] || [ ! -e "$file.sig" ]; then
+              echo "No signed $1" >&2
+              return 1
+            fi
+            jq -n --arg url "$base/$(basename "$file")" --arg signature "$(cat "$file.sig")" \
+              --arg format "$2" '{url: $url, signature: $signature, format: $format}'
+          }
+          arm=$(entry '*-macos-arm64.app.tar.gz' app)
+          intel=$(entry '*-macos-x64.app.tar.gz' app)
+          windows=$(entry '*-windows-x64-setup.exe' nsis)
+          jq -n --arg version "${TAG#v}" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg notes "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" \
+            --argjson arm "$arm" --argjson intel "$intel" --argjson windows "$windows" \
+            '{version: $version, notes: $notes, pub_date: $date, platforms: {
+              "macos-aarch64": $arm, "macos-x86_64": $intel, "windows-x86_64": $windows}}' \
+            > latest.json
+          cat latest.json
+      # The signatures are in latest.json; the release page lists only what people download.
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          find artifacts -type f -print0 |
+          { find artifacts -type f ! -name '*.sig' -print0; printf 'latest.json\0'; } |
             xargs -0 gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
