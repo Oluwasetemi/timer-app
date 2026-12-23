@@ -13,7 +13,7 @@ use timer_ui::{TimerState, Workspace, actions as timer};
 
 mod update;
 
-gpui_kit::actions!(timer_app, [Quit, CheckForUpdates]);
+gpui_kit::actions!(timer_app, [Quit]);
 
 const APP_NAME: &str = "Timer App";
 
@@ -34,7 +34,8 @@ fn main() {
 fn menus() -> Vec<Menu> {
     vec![
         Menu::new(APP_NAME).items([
-            MenuItem::action("Check for Updates…", CheckForUpdates),
+            MenuItem::action("About Timer App", timer::ShowAbout),
+            MenuItem::action("Check for Updates…", timer::CheckForUpdates),
             MenuItem::separator(),
             MenuItem::action("Connect a Phone…", timer::Connect),
             MenuItem::separator(),
@@ -117,7 +118,7 @@ fn open_main_window(cx: &mut App) {
         Ok((window, _)) => cx.update(|cx| {
             cx.on_action({
                 let state = state.clone();
-                move |_: &CheckForUpdates, cx| update::check(window, state.clone(), true, cx)
+                move |_: &timer::CheckForUpdates, cx| update::check(window, state.clone(), true, cx)
             });
             update::check(window, state, false, cx);
         }),
