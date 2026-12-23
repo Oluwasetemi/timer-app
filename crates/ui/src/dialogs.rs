@@ -1,4 +1,4 @@
-//! The dialogs: a time slot, an agenda's name, connecting a phone, and the shortcuts.
+//! The dialogs: a time slot, an agenda's name, connecting a phone, the shortcuts, and about.
 
 use std::{cell::Cell, time::Duration};
 
@@ -27,6 +27,7 @@ use timer_core::{Direction, SlotPlan, slot::MAX_SECS};
 
 use crate::{
     actions::{self, CONTEXT},
+    clock::FlipClock,
     state::TimerState,
     theme,
 };
@@ -526,6 +527,92 @@ pub fn shortcuts(window: &mut Window, cx: &mut App) {
                 .gap_8()
                 .child(v_flex().flex_1().children(left))
                 .child(v_flex().flex_1().children(right)),
+        )
+    });
+}
+
+// About
+
+const AUTHOR: &str = "Oluwasetemi Ojo";
+const EMAIL: &str = "setemiojo@gmail.com";
+const PUBLISHER: &str = "Code Factory";
+const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
+
+pub fn about(window: &mut Window, cx: &mut App) {
+    let t = theme::tokens(cx);
+    // The app's own clock, as on its icon.
+    let clock = cx.new(|cx| {
+        let mut clock = FlipClock::new(t);
+        clock.show("05".into(), t, cx);
+        clock
+    });
+    window.open_dialog(cx, move |dialog, _, _| {
+        let line = |text: SharedString| div().text_color(t.quiet).child(text);
+        dialog.w(px(420.)).child(
+            v_flex()
+                .items_center()
+                .gap_4()
+                .pt_2()
+                .child(
+                    div()
+                        .w(px(64. * FlipClock::aspect_ratio("05")))
+                        .h(px(64.))
+                        .child(clock.clone()),
+                )
+                .child(
+                    v_flex()
+                        .items_center()
+                        .gap_1()
+                        .child(div().text_xl().font_semibold().child("Timer App"))
+                        .child(line(format!("Version {}", env!("CARGO_PKG_VERSION")).into())),
+                )
+                .child(
+                    div()
+                        .text_center()
+                        .child("A timer for talks and meetings that keeps counting when time runs over."),
+                )
+                .child(
+                    v_flex()
+                        .items_center()
+                        .gap_1()
+                        .child(format!("Made by {AUTHOR}"))
+                        .child(
+                            Button::new("about-email")
+                                .link()
+                                .label(EMAIL)
+                                .on_click(|_, _, cx| cx.open_url(&format!("mailto:{EMAIL}"))),
+                        )
+                        .child(line(format!("© 2026 {PUBLISHER}").into())),
+                )
+                .child(
+                    div()
+                        .text_sm()
+                        .text_center()
+                        .text_color(t.quiet)
+                        .child("Built with GPUI, gpui-component and Lucide icons. Released under the MIT licence."),
+                )
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .pb_2()
+                        .child(
+                            Button::new("about-source")
+                                .outline()
+                                .icon(IconName::Github)
+                                .label("Source code")
+                                .on_click(|_, _, cx| cx.open_url(REPOSITORY)),
+                        )
+                        .child(
+                            Button::new("about-updates")
+                                .outline()
+                                .icon(IconName::RefreshCw)
+                                .label("Check for updates")
+                                .on_click(|_, window, cx| {
+                                    window.close_dialog(cx);
+                                    window.dispatch_action(Box::new(actions::CheckForUpdates), cx);
+                                }),
+                        ),
+                ),
         )
     });
 }

@@ -29,6 +29,8 @@ gpui_kit::actions!(
         Connect,
         ToggleTheme,
         ShowShortcuts,
+        ShowAbout,
+        CheckForUpdates,
     ]
 );
 

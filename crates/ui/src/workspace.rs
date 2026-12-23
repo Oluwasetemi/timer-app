@@ -284,6 +284,16 @@ impl Workspace {
                             }),
                     )
                     .right(
+                        Button::new("about")
+                            .ghost()
+                            .xsmall()
+                            .icon(IconName::Info)
+                            .label("About")
+                            .on_click(|_, window, cx| {
+                                window.dispatch_action(Box::new(ShowAbout), cx)
+                            }),
+                    )
+                    .right(
                         Button::new("theme")
                             .ghost()
                             .xsmall()
@@ -401,6 +411,7 @@ impl Render for Workspace {
                 this.state.update(cx, |state, cx| state.set_dark(dark, cx));
             }))
             .on_action(|_: &ShowShortcuts, window, cx| dialogs::shortcuts(window, cx))
+            .on_action(|_: &ShowAbout, window, cx| dialogs::about(window, cx))
             .map(|this| {
                 if self.full_screen {
                     this.child(self.screen.clone())
